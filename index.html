@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Practice Puppeteer-style row extraction on an offline inventory table. Convert prices to cents, distinguish unknown stock from zero and inspect the resulting JSON."
+    />
+    <title>Puppeteer web scraping demo | Wirebrain</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script src="model.js"></script>
+    <link rel="canonical" href="https://onchainalpha.github.io/puppeteer-web-scraping/" />
+    <style>
+      body {
+        --accent: #a9d2ff;
+      }
+      .controls {
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+      button,
+      input[type="number"],
+      select {
+        font: inherit;
+        padding: 8px 13px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--accent);
+      }
+      input[type="number"],
+      select {
+        height: 42px;
+        background: var(--bg);
+        color: inherit;
+        min-width: 0;
+        max-width: 100%;
+      }
+      input[type="number"] {
+        width: 118px;
+        cursor: text;
+      }
+      input[type="range"] {
+        width: 140px;
+      }
+      label {
+        font-size: 15px;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      textarea {
+        resize: vertical;
+        font: 15px/1.5 var(--mono);
+        padding: 12px;
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--bg);
+        color: inherit;
+        overflow-wrap: anywhere;
+        display: block;
+        margin: 10px 0;
+      }
+      .field {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 9px 0;
+        gap: 6px;
+      }
+      .step {
+        border-top: 1px solid var(--line);
+        padding: 12px 0;
+        overflow-wrap: anywhere;
+      }
+      .step p {
+        font-size: 15px;
+      }
+      .tag {
+        overflow-wrap: anywhere;
+      }
+      article h2 {
+        margin-bottom: 15px;
+      }
+      output {
+        font-size: 16px;
+      }
+      pre {
+        font: 15px/1.5 var(--mono);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        margin: 10px 0;
+      }
+      .bar {
+        margin: 12px 0;
+      }
+      #result,
+      strong,
+      p {
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 500px) {
+        .controls label {
+          width: 100%;
+          justify-content: space-between;
+        }
+        .field {
+          flex-wrap: wrap;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        select {
+          font-size: 14px;
+        }
+      }
+      button[aria-pressed="true"] {
+        color: var(--bg);
+      }
+      .row,
+      .choice {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .step:last-child {
+        padding-bottom: 0;
+      }
+      input[type="text"] {
+        min-width: 0;
+        width: 100%;
+        height: auto;
+        background: var(--bg);
+        color: inherit;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font: 15px/1.5 var(--mono);
+        padding: 10px;
+        cursor: text;
+      }
+      .choice {
+        gap: 4px;
+      }
+      .choice button {
+        border: 0;
+        padding: 7px 12px;
+      }
+      article {
+        overflow-wrap: anywhere;
+      }
+      .controls {
+        justify-content: flex-start;
+      }
+      .controls output {
+        order: 0;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      pre {
+        background: var(--bg);
+        color: var(--accent);
+        border-radius: 8px;
+        padding: 13px;
+        font-size: 14px;
+      }
+      body {
+        --accent: #8fe5cb;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+        margin-bottom: 12px;
+      }
+      td,
+      th {
+        text-align: left;
+        padding: 13px 3px;
+        border-top: 1px solid var(--line);
+      }
+      td:nth-child(n + 3),
+      th:nth-child(n + 3) {
+        text-align: right;
+      }
+      th {
+        color: var(--subtle);
+        font-size: 13px;
+      }
+      td:first-child {
+        font-family: var(--mono);
+      }
+      tr.included {
+        color: var(--accent);
+        background: #14312f;
+      }
+      #json {
+        font-size: 14px;
+        color: var(--accent);
+      }
+      @media (max-width: 440px) {
+        td,
+        th {
+          font-size: 13px;
+        }
+        .choice button {
+          padding: 7px;
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body class="ai">
+    <main>
+      <header>
+        <a class="brand" href="https://wirebrain.onchainbureau.com/">
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 16 16"
+            width="32"
+            height="32"
+          >
+            <rect width="16" height="16" fill="#07090B" />
+            <path
+              fill="#F3F2ED"
+              d="M8,2L10.25,2C11.955,2 13,3.045 13,4.75L13,6.25L11.75,7.5L14,9L14,11.25C14,12.955 12.955,14 11.25,14L8,14ZM4.75,2L6,2L6,14L4.75,14C3.045,14 2,12.955 2,11.25L2,4.75C2,3.045 3.045,2 4.75,2Z"
+            />
+          </svg>
+          Wirebrain <span>by Onchain Bureau</span>
+        </a>
+        <span class="tag">DOM extraction / Demo</span>
+      </header>
+      <h1>Turn a stock table into <em>typed data.</em></h1>
+      <p class="lead">
+        Practice Puppeteer-style row extraction on an offline inventory table. Convert prices to
+        cents, distinguish unknown stock from zero and inspect the resulting JSON.
+      </p>
+      <noscript>Turn on JavaScript to try this example.</noscript>
+      <div class="controls">
+        <div role="group" aria-label="Stock filter" class="choice">
+          <button id="all">All rows</button><button id="available">Available</button
+          ><button id="missing">Missing data</button>
+        </div>
+        <label><input id="totals" type="checkbox" checked />Include line values</label>
+      </div>
+      <div class="grid">
+        <article>
+          <h2>Fictional studio stock</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Item</th>
+                <th>Price</th>
+                <th>Units</th>
+              </tr>
+            </thead>
+            <tbody id="fixture">
+              <tr>
+                <td>P01</td>
+                <td>Map</td>
+                <td>$12.50</td>
+                <td>4</td>
+              </tr>
+              <tr>
+                <td>P02</td>
+                <td>Print</td>
+                <td>$32.00</td>
+                <td>0</td>
+              </tr>
+              <tr>
+                <td>P03</td>
+                <td>Cards</td>
+                <td>$8.25</td>
+                <td>10</td>
+              </tr>
+              <tr>
+                <td>P04</td>
+                <td>Poster</td>
+                <td>$16.00</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td>P05</td>
+                <td>Zine</td>
+                <td>$9.50</td>
+                <td>6</td>
+              </tr>
+            </tbody>
+          </table>
+          <p id="summary" class="math"></p>
+        </article>
+        <article>
+          <label class="label" for="json">Extracted JSON</label
+          ><textarea rows="12" id="json" readonly spellcheck="false"></textarea>
+          <p>Unknown values stay null. Zero means the item is out of stock.</p>
+        </article>
+      </div>
+      <p class="result" id="result" role="status"></p>
+      <p class="note">
+        Independent Wirebrain simulation. All rows come from the bundled table. It accepts no
+        external URLs and runs no remote browser or scraper.
+      </p>
+    </main>
+    <footer>
+      <p>
+        Want the rest of the code?
+        <a href="mailto:info@onchainbureau.com?subject=GitHub%20%2F%20puppeteer-web-scraping"
+          >Email Onchain Bureau</a
+        >
+        or ask about joining <a href="https://t.me/web3bdhub">Web3 BD Hub</a> by referral.
+      </p>
+      <a href="https://wirebrain.onchainbureau.com/">Explore Wirebrain ↗</a>
+    </footer>
+    <script>
+      const get = (id) => document.getElementById(id);
+      function element(tag, text = "", className = "") {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.className = className;
+        return node;
+      }
+      let filter = "all";
+      function render() {
+        const elements = Array.from(get("fixture").rows);
+        const rows = elements.map((row) =>
+          Array.from(row.cells, (cell) => cell.textContent.trim()),
+        );
+        const records = inventoryRows(rows, filter, get("totals").checked);
+        for (const id of ["all", "available", "missing"])
+          get(id).setAttribute("aria-pressed", String(filter === id));
+        elements.forEach((row, i) =>
+          row.classList.toggle(
+            "included",
+            records.some((record) => record.sku === rows[i][0]),
+          ),
+        );
+        get("json").value = JSON.stringify(records, null, 2);
+        get("json").scrollTop = 0;
+        const known = records.filter((row) => row.cents !== null && row.units !== null);
+        get("summary").textContent = known.length
+          ? "Known stock value · $" +
+            (known.reduce((sum, row) => sum + row.cents * row.units, 0) / 100).toFixed(2)
+          : "No complete stock values in this selection.";
+        const n = records.length;
+        get("result").textContent =
+          n +
+          (n === 1 ? " row" : " rows") +
+          " extracted from " +
+          rows.length +
+          ". " +
+          known.length +
+          " complete records in this view.";
+      }
+      for (const id of ["all", "available", "missing"])
+        get(id).onclick = () => {
+          filter = id;
+          render();
+        };
+      get("totals").onchange = render;
+      render();
+    </script>
+  </body>
+</html>
